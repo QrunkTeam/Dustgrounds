@@ -101,6 +101,7 @@ class Element(IntEnum):
     SODIUM = auto()
     POTASSIUM = auto()
     URANIUM = auto()
+    GRASS = auto()
     WOOD = auto()
     PAPER = auto()
     PLASTIC = auto()
@@ -110,6 +111,7 @@ class Element(IntEnum):
     COMPOST = auto()
     SLEDGE_HAMMER = auto()
     GRENADE = auto()
+    FIRE_EXTINGUISHER = auto()
     FIRE = auto()
     SPARK = auto()
 
@@ -288,6 +290,7 @@ ELEMENTS: dict[Element, ElementInfo] = {
     Element.SODIUM: _m("Sodium", "", 970, (176, 178, 156), "Soft reactive metal floats and reacts violently with water.", "Reactive", SOLID, reactive=True, brush_density=1.0),
     Element.POTASSIUM: _m("Potassium", "", 860, (168, 160, 142), "Very reactive light metal ignites around water.", "Reactive", SOLID, reactive=True, brush_density=1.0),
     Element.URANIUM: _m("Uranium", "", 19050, (75, 105, 73), "Extremely dense radioactive metal behaves as a heavy solid here.", "Metals", SOLID, reactive=True, brush_density=1.0),
+    Element.GRASS: _m("Grass", "", 520, (58, 147, 52), "Living turf forms a walkable green surface over soil and can burn when heated.", "Organics", SOLID, flammable=48, reactive=True, brush_density=1.0),
     Element.WOOD: _m("Wood", "", 700, (121, 78, 43), "Dry organic solid floats, chars, and burns into ash and smoke.", "Organics", SOLID, flammable=80, reactive=True, brush_density=1.0),
     Element.PAPER: _m("Paper", "", 800, (218, 210, 181), "Thin dry cellulose ignites quickly and leaves ash.", "Organics", SOLID, flammable=100, reactive=True, brush_density=1.0),
     Element.PLASTIC: _m("Plastic", "", 950, (54, 92, 132), "Synthetic organic solid melts and burns smoky.", "Organics", SOLID, flammable=70, reactive=True, brush_density=1.0),
@@ -297,6 +300,7 @@ ELEMENTS: dict[Element, ElementInfo] = {
     Element.COMPOST: _m("Compost", "", 700, (69, 52, 35), "Decayed organic matter holds water and burns poorly.", "Organics", POWDER, flammable=25, brush_density=0.78),
     Element.SLEDGE_HAMMER: _m("Sledge Hammer", "", 5200, (78, 84, 84), "Heavy steel head on a long handle. Equip it in the player's hand, then hold and drag to swing.", "Weapons", SOLID, brush_density=0.0),
     Element.GRENADE: _m("Grenade", "", 6400, (68, 92, 61), "Heavy fragmentation grenade. Hold both mouse buttons, then release right mouse to throw.", "Weapons", SOLID, brush_density=0.0),
+    Element.FIRE_EXTINGUISHER: _m("Fire Extinguisher", "7", 3500, (190, 31, 35), "Handheld CO2 extinguisher. Hold F or left mouse to spray from the player's hand and smother flames.", "Weapons", SOLID, brush_density=0.0),
     Element.FIRE: _m("Fire", "", 2, (244, 104, 35), "Hot reactive plasma-like flame rises, consumes fuels, and emits smoke.", "Heat", ENERGY, spread=4, initial_heat=255, reactive=True, decay=6, brush_density=0.32, glow=(255, 130, 44), decay_to=Element.SMOKE),
     Element.SPARK: _m("Spark", "", 1, (255, 218, 94), "Short-lived hot particle jumps through air and ignites volatile materials.", "Heat", ENERGY, spread=6, initial_heat=255, reactive=True, decay=22, brush_density=0.18, glow=(255, 220, 120)),
 }
@@ -421,6 +425,15 @@ DIRT_PALETTE = (
     (137, 105, 68),
     (52, 39, 31),
 )
+GRASS_PALETTE = (
+    (31, 97, 39),
+    (43, 126, 45),
+    (58, 147, 52),
+    (80, 170, 61),
+    (39, 112, 36),
+    (96, 186, 75),
+    (26, 82, 34),
+)
 
 
 def color_for(
@@ -470,6 +483,11 @@ def color_for(
             base = _mix(base, (56, 43, 32), 0.65)
         wet = min(95, moisture // 3)
         return (max(24, base[0] - wet), max(22, base[1] - wet), max(20, base[2] - wet // 2))
+    if kind == Element.GRASS:
+        base = GRASS_PALETTE[variant % len(GRASS_PALETTE)]
+        blade = ((variant * 19 + tick // 8) % 9) - 4
+        wet = min(55, moisture // 5)
+        return (max(18, base[0] + blade - wet), max(42, base[1] + blade * 2 - wet), max(18, base[2] + blade - wet // 2))
 
     info = ELEMENTS[kind]
     base = info.swatch

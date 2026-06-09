@@ -18,6 +18,7 @@ def run() -> None:
     clock = pygame.time.Clock()
 
     world = World.from_window_size(*WINDOW_SIZE)
+    world.reset_to_default_map()
     renderer = Renderer(world.width, world.height)
     ui = UI()
     hammer = SledgeHammerController()
@@ -61,7 +62,7 @@ def run() -> None:
                 elif event.key in (pygame.K_t, pygame.K_PAUSE):
                     paused = not paused
                 elif event.key == pygame.K_c:
-                    world.clear()
+                    world.reset_to_default_map()
                 elif event.key == pygame.K_r:
                     rain_enabled = not rain_enabled
                 elif event.key == pygame.K_p:
@@ -79,6 +80,9 @@ def run() -> None:
                     tool_mode = TOOL_SPAWN
                 elif event.key == pygame.K_6:
                     selected = Element.GRENADE
+                    tool_mode = TOOL_SPAWN
+                elif event.key == pygame.K_7:
+                    selected = Element.FIRE_EXTINGUISHER
                     tool_mode = TOOL_SPAWN
                 elif event.key == pygame.K_s:
                     tool_mode = TOOL_SPAWN
@@ -129,7 +133,9 @@ def run() -> None:
         controls_enabled = not getattr(ui, "search_active", False)
         hammer_equipped = tool_mode == TOOL_SPAWN and selected == Element.SLEDGE_HAMMER
         grenade_equipped = tool_mode == TOOL_SPAWN and selected == Element.GRENADE
+        extinguisher_equipped = tool_mode == TOOL_SPAWN and selected == Element.FIRE_EXTINGUISHER
         weapon_equipped = hammer_equipped or grenade_equipped
+        brush_item_equipped = weapon_equipped or extinguisher_equipped
         player.update(
             world,
             keys if controls_enabled else None,
@@ -138,7 +144,13 @@ def run() -> None:
             dt,
             affect_world=not paused,
         )
-        if controls_enabled and not paused and keys[pygame.K_f] and not weapon_equipped and not ui.contains(mouse_pos):
+        if (
+            controls_enabled
+            and not paused
+            and (keys[pygame.K_f] or (extinguisher_equipped and buttons[0]))
+            and not weapon_equipped
+            and not ui.contains(mouse_pos)
+        ):
             player.interact(world, selected, tool_mode, brush_radius, screen.get_size(), mouse_pos)
         else:
             player.release_interaction()
@@ -180,7 +192,7 @@ def run() -> None:
             grenade.update_projectiles(dt, world, screen.get_size())
 
         if not paused and not ui.contains(mouse_pos):
-            if tool_mode == TOOL_SPAWN and buttons[0] and not weapon_equipped:
+            if tool_mode == TOOL_SPAWN and buttons[0] and not brush_item_equipped:
                 world.paint_at_pixel(mouse_pos, selected, brush_radius, screen.get_size())
             elif tool_mode == TOOL_VACUUM and buttons[0]:
                 world.vacuum_at_pixel(mouse_pos, brush_radius * 3, screen.get_size())
@@ -196,7 +208,7 @@ def run() -> None:
                 step_credit -= 1.0
 
         renderer.draw(screen, world)
-        player.draw(screen, world, mouse_pos, draw_tool=not weapon_equipped)
+        player.draw(screen, world, mouse_pos, selected=selected, draw_tool=not weapon_equipped)
         if hammer_equipped:
             hammer.draw(screen)
         grenade.draw(screen)
@@ -210,7 +222,7 @@ def run() -> None:
             fps=clock.get_fps(),
             tool_mode=tool_mode,
         )
-        if not ui.contains(mouse_pos) and not weapon_equipped:
+        if not ui.contains(mouse_pos) and not brush_item_equipped:
             renderer.draw_brush(screen, mouse_pos, brush_radius, selected, tool_mode)
         pygame.display.flip()
 

@@ -144,6 +144,12 @@ class Player:
             world.vacuum_at_pixel(target, max(4, round(brush_radius * 1.85)), window_size)
             self.using_tool = True
             return
+        if tool_mode == TOOL_SPAWN and selected == Element.FIRE_EXTINGUISHER:
+            hand = self.hand_position(world, window_size, mouse_pos)
+            spray_radius = max(3, round(brush_radius * 0.78))
+            world.extinguisher_spray_at_pixels(_point(hand), target, spray_radius, window_size)
+            self.using_tool = True
+            return
         if tool_mode == TOOL_SPAWN and selected not in (Element.SLEDGE_HAMMER, Element.GRENADE):
             radius = max(1, round(brush_radius * PLAYER_USE_RADIUS_SCALE))
             world.paint_at_pixel(target, selected, radius, window_size)
@@ -164,7 +170,15 @@ class Player:
     def hand_position(self, world, window_size: tuple[int, int], mouse_pos: tuple[int, int]) -> pygame.Vector2:
         return self._hand_screen_position(world, window_size, pygame.Vector2(mouse_pos))
 
-    def draw(self, screen: pygame.Surface, world, mouse_pos: tuple[int, int], *, draw_tool: bool = True) -> None:
+    def draw(
+        self,
+        screen: pygame.Surface,
+        world,
+        mouse_pos: tuple[int, int],
+        *,
+        selected: Element | None = None,
+        draw_tool: bool = True,
+    ) -> None:
         scale_x = screen.get_width() / world.width
         scale_y = screen.get_height() / world.height
         scale = min(scale_x, scale_y)
@@ -217,15 +231,18 @@ class Player:
         self._draw_limb(screen, elbow, hand, max(5, round(2.35 * scale)), (186, 187, 195), (226, 227, 233), (137, 140, 148))
         pygame.draw.circle(screen, (218, 219, 225), _point(hand), max(3, round(1.65 * scale)))
         if draw_tool:
-            self._draw_tool(screen, hand, aim, scale)
+            self._draw_tool(screen, hand, aim, scale, selected)
 
         self._draw_head(screen, head_rect, aim, scale)
 
         if self.using_tool:
             target = pygame.Vector2(self.tool_target(world, screen.get_size(), mouse_pos))
             beam = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
-            pygame.draw.line(beam, (220, 230, 229, 44), _point(hand), _point(target), max(1, round(scale * 0.5)))
-            pygame.draw.circle(beam, (220, 230, 229, 54), _point(target), max(4, round(2.0 * scale)), width=1)
+            if selected == Element.FIRE_EXTINGUISHER:
+                self._draw_extinguisher_spray(beam, hand, target, scale)
+            else:
+                pygame.draw.line(beam, (220, 230, 229, 44), _point(hand), _point(target), max(1, round(scale * 0.5)))
+                pygame.draw.circle(beam, (220, 230, 229, 54), _point(target), max(4, round(2.0 * scale)), width=1)
             screen.blit(beam, (0, 0))
 
     def _move_axis(self, world, amount: float, axis: int) -> None:
@@ -456,7 +473,18 @@ class Player:
         pygame.draw.line(screen, light, _point(start - normal * (half - 1)), _point(end - normal * (half - 1)), max(1, width // 5))
         pygame.draw.line(screen, dark, _point(start + normal * (half - 1)), _point(end + normal * (half - 1)), max(1, width // 5))
 
-    def _draw_tool(self, screen: pygame.Surface, hand: pygame.Vector2, aim: pygame.Vector2, scale: float) -> None:
+    def _draw_tool(
+        self,
+        screen: pygame.Surface,
+        hand: pygame.Vector2,
+        aim: pygame.Vector2,
+        scale: float,
+        selected: Element | None,
+    ) -> None:
+        if selected == Element.FIRE_EXTINGUISHER:
+            self._draw_fire_extinguisher(screen, hand, aim, scale)
+            return
+
         direction = aim - hand
         if direction.length_squared() < 1:
             direction = pygame.Vector2(self.facing, 0)
@@ -478,3 +506,61 @@ class Player:
         grip = hand - direction * max(2, 1.0 * scale) + normal * max(3, 1.8 * scale)
         grip_end = grip + normal * max(7, 2.4 * scale)
         pygame.draw.line(screen, (24, 25, 30), _point(grip), _point(grip_end), max(3, round(1.2 * scale)))
+
+    def _draw_fire_extinguisher(self, screen: pygame.Surface, hand: pygame.Vector2, aim: pygame.Vector2, scale: float) -> None:
+        direction = aim - hand
+        if direction.length_squared() < 1:
+            direction = pygame.Vector2(self.facing, 0)
+        else:
+            direction = direction.normalize()
+
+        nozzle = hand + direction * max(12, 4.6 * scale)
+        body_w = max(6, round(2.7 * scale))
+        body_h = max(13, round(6.2 * scale))
+        body = pygame.Rect(0, 0, body_w, body_h)
+        body.center = _point(hand + pygame.Vector2(-direction.x * 1.7 * scale, 5.0 * scale))
+        pygame.draw.rect(screen, (33, 12, 14), body.move(1, 2), border_radius=max(2, body_w // 2))
+        pygame.draw.rect(screen, (174, 28, 31), body, border_radius=max(2, body_w // 2))
+        pygame.draw.rect(screen, (229, 63, 58), (body.x + 1, body.y + 2, max(1, body.width // 3), body.height - 4), border_radius=max(1, body_w // 4))
+        pygame.draw.rect(screen, (116, 16, 21), (body.right - max(2, body.width // 4), body.y + 3, max(2, body.width // 4), body.height - 5), border_radius=max(1, body_w // 5))
+
+        collar = pygame.Rect(0, 0, max(4, round(1.7 * scale)), max(3, round(1.1 * scale)))
+        collar.midbottom = (body.centerx, body.y + 2)
+        pygame.draw.rect(screen, (195, 200, 198), collar)
+        pygame.draw.line(screen, (35, 36, 38), _point(hand), _point(nozzle), max(2, round(0.75 * scale)))
+        pygame.draw.line(screen, (202, 205, 203), _point(hand - direction * 1.5), _point(nozzle), max(1, round(0.35 * scale)))
+        pygame.draw.line(screen, (24, 24, 27), _point(nozzle - direction * max(3, 1.1 * scale)), _point(nozzle + direction * max(4, 1.6 * scale)), max(3, round(0.8 * scale)))
+        pygame.draw.circle(screen, (232, 235, 232), _point(hand + pygame.Vector2(0, -1.5 * scale)), max(2, round(0.95 * scale)))
+
+    def _draw_extinguisher_spray(
+        self,
+        screen: pygame.Surface,
+        hand: pygame.Vector2,
+        target: pygame.Vector2,
+        scale: float,
+    ) -> None:
+        direction = target - hand
+        length = direction.length()
+        if length < 1:
+            return
+        direction /= length
+        normal = pygame.Vector2(-direction.y, direction.x)
+        reach = min(length, max(30, 37 * scale))
+        start = hand + direction * max(9, 3.4 * scale)
+        end = hand + direction * reach
+        width = max(12, 5.0 * scale)
+        points = (
+            _point(start + normal * max(2, 0.8 * scale)),
+            _point(end + normal * width),
+            _point(end - normal * width),
+            _point(start - normal * max(2, 0.8 * scale)),
+        )
+        pygame.draw.polygon(screen, (210, 232, 232, 34), points)
+        pygame.draw.line(screen, (231, 243, 242, 126), _point(start), _point(end), max(2, round(0.72 * scale)))
+        for index, offset in enumerate((-0.72, -0.38, 0.0, 0.35, 0.68)):
+            local_end = start + direction * (reach * (0.62 + index * 0.055)) + normal * width * offset
+            pygame.draw.line(screen, (236, 246, 244, 70), _point(start), _point(local_end), max(1, round(0.45 * scale)))
+        for index in range(5):
+            t = 0.28 + index * 0.14
+            puff_center = start + direction * reach * t + normal * math.sin(index * 1.9 + pygame.time.get_ticks() * 0.009) * width * 0.42
+            pygame.draw.circle(screen, (224, 241, 240, 52), _point(puff_center), max(3, round((1.0 + t) * scale)), width=1)

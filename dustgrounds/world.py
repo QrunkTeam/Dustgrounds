@@ -16,6 +16,7 @@ BLOCK_GRAVITY = 0.22
 BLOCK_MAX_SPEED = 7.5
 IDLE_WAKE_CHECKS = 6_000
 IDLE_WAKE_LIMIT = 700
+DEFAULT_MAP_SEED = 72_041
 
 
 @dataclass
@@ -130,6 +131,70 @@ class World:
         self.dragged_block = None
         self.block_draft = None
         self.idle_scan_cursor = 0
+
+    def reset_to_default_map(self) -> None:
+        self.clear()
+        self._build_grassland_map()
+
+    def _build_grassland_map(self) -> None:
+        rng = random.Random(DEFAULT_MAP_SEED + self.width * 1009 + self.height * 9173)
+        base_surface = round(self.height * 0.72)
+        rolling = max(3, round(self.height * 0.035))
+        broad = max(4, round(self.height * 0.055))
+        min_surface = self.height - 1
+
+        for x in range(self.width):
+            ridge = math.sin(x * 0.047 + 1.1) * rolling
+            swell = math.sin(x * 0.017 + 2.4) * broad
+            small = math.sin(x * 0.131 + 0.3) * 1.5
+            surface_y = round(base_surface + ridge + swell + small)
+            surface_y = max(round(self.height * 0.52), min(self.height - 18, surface_y))
+            min_surface = min(min_surface, surface_y)
+
+            for y in range(surface_y, self.height):
+                depth = y - surface_y
+                if depth <= 1:
+                    element = Element.GRASS
+                elif depth <= 4:
+                    roll = rng.random()
+                    element = Element.LOAM if roll < 0.28 else Element.DIRT
+                elif depth <= 10:
+                    roll = rng.random()
+                    if roll < 0.12:
+                        element = Element.CLAY
+                    elif roll < 0.24:
+                        element = Element.SILT
+                    else:
+                        element = Element.DIRT
+                elif depth <= 17:
+                    roll = rng.random()
+                    if roll < 0.22:
+                        element = Element.GRAVEL
+                    elif roll < 0.32:
+                        element = Element.SANDSTONE
+                    else:
+                        element = Element.DIRT
+                else:
+                    roll = rng.random()
+                    if roll < 0.08:
+                        element = Element.BASALT
+                    elif roll < 0.18:
+                        element = Element.GRANITE
+                    else:
+                        element = Element.STONE
+                self._set_map_cell(x, y, element, rng)
+
+        self.wake_area(0, max(0, min_surface - 3), self.width, self.height)
+
+    def _set_map_cell(self, x: int, y: int, element: Element, rng: random.Random) -> None:
+        if not self.in_bounds(x, y):
+            return
+        index = self.index(x, y)
+        self.cells[index] = element
+        self.variants[index] = rng.randrange(256)
+        self.moisture[index] = 0
+        self.heat[index] = ELEMENTS[element].initial_heat if element in ELEMENTS else 0
+        self.occupied.add(index)
 
     def clear_liquids(self) -> None:
         for index in tuple(self.occupied):
@@ -343,6 +408,83 @@ class World:
                     break
             else:
                 self.keep_active(index)
+
+    def extinguisher_spray_at_pixels(
+        self,
+        origin_pos: tuple[int, int],
+        target_pos: tuple[int, int],
+        radius: int,
+        window_size: tuple[int, int],
+    ) -> None:
+        origin_x, origin_y = self.pixel_to_cell_float(origin_pos, window_size)
+        target_x, target_y = self.pixel_to_cell_float(target_pos, window_size)
+        direction_x = target_x - origin_x
+        direction_y = target_y - origin_y
+        length = math.hypot(direction_x, direction_y)
+        if length < 0.1:
+            return
+
+        direction_x /= length
+        direction_y /= length
+        spray_length = max(6.0, min(length, 42.0))
+        spray_radius = max(3.0, min(14.0, radius * 1.15))
+        left = math.floor(min(origin_x, origin_x + direction_x * spray_length) - spray_radius - 3)
+        right = math.ceil(max(origin_x, origin_x + direction_x * spray_length) + spray_radius + 3)
+        top = math.floor(min(origin_y, origin_y + direction_y * spray_length) - spray_radius - 3)
+        bottom = math.ceil(max(origin_y, origin_y + direction_y * spray_length) + spray_radius + 3)
+
+        for y in range(max(0, top), min(self.height, bottom + 1)):
+            for x in range(max(0, left), min(self.width, right + 1)):
+                if self.is_block_cell(x, y):
+                    continue
+                offset_x = x + 0.5 - origin_x
+                offset_y = y + 0.5 - origin_y
+                along = offset_x * direction_x + offset_y * direction_y
+                if along < 0.7 or along > spray_length + 1.5:
+                    continue
+                t = along / spray_length
+                perpendicular_x = offset_x - direction_x * along
+                perpendicular_y = offset_y - direction_y * along
+                half_width = 1.2 + spray_radius * (0.16 + t * 0.84)
+                distance = math.hypot(perpendicular_x, perpendicular_y)
+                if distance > half_width:
+                    continue
+
+                edge_falloff = 1.0 - distance / max(0.001, half_width)
+                range_falloff = 1.05 - t * 0.34
+                strength = max(0.0, min(1.0, edge_falloff * range_falloff))
+                if strength <= 0:
+                    continue
+
+                index = self.index(x, y)
+                element = self.cells[index]
+                if element in (Element.FIRE, Element.SPARK):
+                    roll = self.rng.random()
+                    if roll < 0.42 + strength * 0.58:
+                        replacement = Element.CARBON_DIOXIDE if self.rng.random() < 0.58 else (Element.SMOKE if element == Element.FIRE else Element.EMPTY)
+                        self.set_cell_index(index, replacement)
+                        self.heat[index] = 34 if replacement == Element.SMOKE else 0
+                    else:
+                        self.heat[index] = max(0, self.heat[index] - round(150 * strength))
+                        self.keep_active(index)
+                    continue
+
+                if element != Element.EMPTY:
+                    if self.heat[index] > 0:
+                        self.heat[index] = max(0, self.heat[index] - round(105 * strength))
+                    if element == Element.OXYGEN and self.rng.random() < 0.34 * strength:
+                        self.set_cell_index(index, Element.CARBON_DIOXIDE)
+                    elif element in GASES and element != Element.CARBON_DIOXIDE and self.rng.random() < 0.14 * strength:
+                        self.set_cell_index(index, Element.CARBON_DIOXIDE)
+                    else:
+                        self.keep_active(index)
+                    continue
+
+                if self.rng.random() < 0.06 + 0.24 * strength:
+                    self.set_cell_index(index, Element.CARBON_DIOXIDE)
+                    self.heat[index] = 0
+
+        self.wake_area(left, top, right + 1, bottom + 1)
 
     def damage_at_pixel(
         self,

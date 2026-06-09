@@ -1,2 +1,0 @@
-"""Dustgrounds elemental sandbox."""
-

@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pygame
 
 from .config import BACKGROUND, CELL_SIZE, GRID_MAJOR, GRID_MINOR
 from .elements import ELEMENTS, ENERGY, GAS, LIQUID, POWDER, SOLID, WATER_LIKE, Element, color_for
+from .sky import Sky
+
+SKY_ASSET = Path(__file__).resolve().parent.parent / "assets" / "realistic-sky-clouds.png"
 
 
 class Renderer:
@@ -16,11 +21,13 @@ class Renderer:
         self.grid_cache: dict[tuple[int, int], pygame.Surface] = {}
         self.color_cache: dict[tuple[Element, int, int, int, int], int] = {}
         self.block_surface_cache: dict[int, tuple[int, tuple[int, int], pygame.Surface]] = {}
+        self.sky = Sky()
+        self.sky_image = self._load_sky_image()
+        self.sky_cache: dict[tuple[int, int], pygame.Surface] = {}
 
     def draw(self, screen: pygame.Surface, world) -> None:
         size = screen.get_size()
-        screen.fill(BACKGROUND)
-        self._draw_grid(screen, size)
+        self._draw_sky(screen, world, size)
         self._draw_particles(screen, world, size)
         self._draw_material_glow(screen, world, size)
         self._draw_blocks(screen, world, size)
@@ -53,6 +60,62 @@ class Renderer:
         color = ELEMENTS[selected].swatch if selected in ELEMENTS else (230, 230, 230)
         pygame.draw.circle(screen, (*color, 80), mouse_pos, radius, width=1)
         pygame.draw.circle(screen, (235, 238, 236), mouse_pos, radius, width=1)
+
+    def _load_sky_image(self) -> pygame.Surface | None:
+        if not SKY_ASSET.exists():
+            return None
+        try:
+            return pygame.image.load(str(SKY_ASSET)).convert()
+        except pygame.error:
+            return None
+
+    def _draw_sky(self, screen: pygame.Surface, world, size: tuple[int, int]) -> None:
+        # Primary renderer: procedural Sky object
+        try:
+            self.sky.render(screen, world, size)
+            return
+        except Exception:
+            # Fallback to image or gradient if Sky fails
+            pass
+
+        if self.sky_image is None:
+            self._draw_fallback_sky(screen, size)
+            return
+
+        cached = self.sky_cache.get(size)
+        if cached is None:
+            image = self.sky_image
+            scale = max(size[0] / image.get_width(), size[1] / image.get_height())
+            scaled_size = (max(1, round(image.get_width() * scale)), max(1, round(image.get_height() * scale)))
+            scaled = pygame.transform.smoothscale(image, scaled_size)
+            crop = pygame.Rect(
+                max(0, (scaled_size[0] - size[0]) // 2),
+                max(0, (scaled_size[1] - size[1]) // 2),
+                size[0],
+                size[1],
+            )
+            cached = pygame.Surface(size)
+            cached.blit(scaled, (0, 0), crop)
+            self.sky_cache[size] = cached
+            if len(self.sky_cache) > 6:
+                oldest = next(iter(self.sky_cache))
+                if oldest != size:
+                    self.sky_cache.pop(oldest, None)
+        screen.blit(cached, (0, 0))
+
+    def _draw_fallback_sky(self, screen: pygame.Surface, size: tuple[int, int]) -> None:
+        width, height = size
+        if width <= 0 or height <= 0:
+            return
+        for y in range(height):
+            t = y / max(1, height - 1)
+            color = (
+                round(39 + 117 * t),
+                round(112 + 100 * t),
+                round(194 + 48 * t),
+            )
+            pygame.draw.line(screen, color, (0, y), (width, y))
+        pygame.draw.circle(screen, (255, 255, 255, 68), (round(width * 0.18), round(height * 0.22)), max(35, round(width * 0.11)))
 
     def _draw_grid(self, screen: pygame.Surface, size: tuple[int, int]) -> None:
         grid = self.grid_cache.get(size)

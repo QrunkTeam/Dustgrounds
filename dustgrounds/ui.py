@@ -827,6 +827,8 @@ class UI:
             self._draw_lava_icon(screen, rect)
         elif element == Element.DIRT:
             self._draw_dirt_icon(screen, rect)
+        elif element == Element.FIRE_EXTINGUISHER:
+            self._draw_fire_extinguisher_icon(screen, rect)
         else:
             self._draw_generic_material_icon(screen, rect, element)
 
@@ -909,6 +911,20 @@ class UI:
         self._pixel(screen, rect, 5, 4, 2, 2, (137, 105, 68))
         self._pixel(screen, rect, 8, 7, 2, 1, (121, 90, 55))
         self._pixel(screen, rect, 4, 9, 5, 1, (52, 39, 31))
+
+    def _draw_fire_extinguisher_icon(self, screen: pygame.Surface, rect: pygame.Rect) -> None:
+        pygame.draw.rect(screen, (2, 3, 4), rect, border_radius=4)
+        self._pixel(screen, rect, 5, 2, 3, 1, (213, 218, 214))
+        self._pixel(screen, rect, 6, 3, 1, 1, (236, 240, 238))
+        self._pixel(screen, rect, 4, 4, 5, 7, (141, 16, 24))
+        self._pixel(screen, rect, 5, 4, 2, 7, (215, 37, 42))
+        self._pixel(screen, rect, 7, 5, 1, 5, (96, 12, 19))
+        self._pixel(screen, rect, 4, 11, 5, 1, (65, 10, 14))
+        self._pixel(screen, rect, 7, 2, 3, 1, (35, 37, 40))
+        self._pixel(screen, rect, 9, 1, 2, 1, (217, 222, 220))
+        self._pixel(screen, rect, 9, 2, 2, 1, (33, 34, 37))
+        self._pixel(screen, rect, 10, 3, 1, 1, (235, 244, 242))
+        pygame.draw.rect(screen, (35, 40, 41), rect, width=1, border_radius=4)
 
     def _pixel(
         self,
